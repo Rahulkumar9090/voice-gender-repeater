@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice Gender Repeater</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎙️</text></svg>" />
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --surface: #131b2e;
+      --surface-2: #1b2540;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #6366f1;
+      --primary-glow: rgba(99, 102, 241, 0.4);
+      --listening: #10b981;
+      --listening-glow: rgba(16, 185, 129, 0.45);
+      --waiting: #f59e0b;
+      --waiting-glow: rgba(245, 158, 11, 0.45);
+      --speaking: #ec4899;
+      --speaking-glow: rgba(236, 72, 153, 0.45);
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.16), transparent 40%),
+        radial-gradient(circle at 85% 80%, rgba(236, 72, 153, 0.12), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+
+    .app-card {
+      width: 100%;
+      max-width: 680px;
+      background: rgba(19, 27, 46, 0.92);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 32px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+
+    .title {
+      font-size: 1.6rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      background: linear-gradient(135deg, #ffffff 0%, #c7d2fe 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      margin-top: 4px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .loop-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--text);
+      flex-shrink: 0;
+    }
+
+    .loop-toggle input {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .switch-track {
+      width: 38px;
+      height: 22px;
+      border-radius: 999px;
+      background: #334155;
+      position: relative;
+      transition: background 0.2s ease;
+    }
+
+    .switch-thumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.2s ease;
+    }
+
+    .loop-toggle input:checked + .switch-track {
+      background: var(--listening);
+    }
+
+    .loop-toggle input:checked + .switch-track .switch-thumb {
+      transform: translateX(16px);
+    }
+
+    /* Status Orb & Countdown */
+    .stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 20px 0 24px;
+    }
+
+    .orb-wrap {
+      position: relative;
+      width: 148px;
+      height: 148px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 18px;
+    }
+
+    .orb-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .orb-core {
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #1e293b, #0f172a);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+      transition: transform 0.15s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+      box-shadow: 0 0 24px var(--primary-glow);
+    }
+
+    .orb-icon {
+      width: 34px;
+      height: 34px;
+      color: #c7d2fe;
+      transition: color 0.25s ease;
+    }
+
+    .countdown-svg {
+      position: absolute;
+      inset: 0;
+      width: 148px;
+      height: 148px;
+      transform: rotate(-90deg);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .countdown-svg circle {
+      fill: none;
+      stroke-width: 5;
+      stroke-linecap: round;
+    }
+
+    .countdown-track {
+      stroke: rgba(245, 158, 11, 0.2);
+    }
+
+    .countdown-progress {
+      stroke: var(--waiting);
+      stroke-dasharray: 427;
+      stroke-dashoffset: 0;
+      transition: stroke-dashoffset 0.25s linear;
+    }
+
+    /* State classes */
+    .stage[data-state="listening"] .orb-core {
+      border-color: var(--listening);
+      box-shadow: 0 0 36px var(--listening-glow);
+    }
+
+    .stage[data-state="listening"] .orb-ring {
+      border-color: var(--listening);
+      animation: pulse-ring 1.5s infinite ease-out;
+    }
+
+    .stage[data-state="listening"] .orb-icon {
+      color: #6ee7b7;
+    }
+
+    .stage[data-state="waiting"] .orb-core {
+      border-color: var(--waiting);
+      box-shadow: 0 0 34px var(--waiting-glow);
+    }
+
+    .stage[data-state="waiting"] .countdown-svg {
+      opacity: 1;
+    }
+
+    .stage[data-state="speaking"] .orb-core {
+      border-color: var(--speaking);
+      box-shadow: 0 0 36px var(--speaking-glow);
+      animation: speak-bob 0.7s infinite ease-in-out alternate;
+    }
+
+    .stage[data-state="speaking"] .orb-ring {
+      border-color: var(--speaking);
+      animation: pulse-ring 1.2s infinite ease-out;
+    }
+
+    .stage[data-state="speaking"] .orb-icon {
+      color: #f9a8d4;
+    }
+
+    @keyframes pulse-ring {
+      0% {
+        transform: scale(0.92);
+        opacity: 0.9;
+      }
+      100% {
+        transform: scale(1.28);
+        opacity: 0;
+      }
+    }
+
+    @keyframes speak-bob {
+      from {
+        transform: scale(0.97);
+      }
+      to {
+        transform: scale(1.05);
+      }
+    }
+
+    .status-badge {
+      font-size: 1.05rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      min-height: 26px;
+    }
+
+    .countdown-text {
+      margin-top: 6px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--waiting);
+      min-height: 22px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Controls */
+    .actions {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 14px;
+      padding: 13px 24px;
+      font-size: 0.96rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.12s ease, opacity 0.2s ease, background 0.2s ease;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+      color: #fff;
+      min-width: 200px;
+      box-shadow: 0 10px 24px rgba(79, 70, 229, 0.35);
+    }
+
+    .btn-primary.stop-mode {
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+      box-shadow: 0 10px 24px rgba(239, 68, 68, 0.32);
+    }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    /* Voice Selection */
+    .panel {
+      background: rgba(27, 37, 64, 0.58);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      margin-top: 20px;
+    }
+
+    .panel-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .voice-controls {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+
+    @media (max-width: 560px) {
+      .voice-controls {
+        grid-template-columns: 1fr;
+      }
+      .header {
+        flex-direction: column;
+      }
+    }
+
+    .gender-pills {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .pill-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 9px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .pill-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    select.voice-select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 0.92rem;
+      outline: none;
+      cursor: pointer;
+    }
+
+    select.voice-select:focus {
+      border-color: var(--primary);
+    }
+
+    /* Transcript & Manual Fallback */
+    .transcript-box {
+      min-height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .transcript-text {
+      font-size: 1rem;
+      line-height: 1.5;
+      color: var(--text);
+    }
+
+    .transcript-placeholder {
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    .manual-form {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .manual-input {
+      flex: 1;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    .manual-input:focus {
+      border-color: var(--primary);
+    }
+
+    .audio-row {
+      margin-top: 14px;
+      display: none;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .audio-row.visible {
+      display: flex;
+    }
+
+    audio {
+      width: 100%;
+      height: 36px;
+      border-radius: 8px;
+    }
+
+    .error-banner {
+      margin-top: 14px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+      font-size: 0.88rem;
+      display: none;
+    }
+
+    .error-banner.visible {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <main class="app-card">
+    <header class="header">
+      <div>
+        <h1 class="title">Voice Gender Repeater</h1>
+        <p class="subtitle">Speak a phrase, wait 5 seconds, and hear it repeated in a neural voice.</p>
+      </div>
+      <label class="loop-toggle" title="Automatically listen again after playback ends">
+        <input type="checkbox" id="autoLoopToggle" />
+        <span class="switch-track"><span class="switch-thumb"></span></span>
+        <span>Auto-Loop Mode</span>
+      </label>
+    </header>
+
+    <section class="stage" id="stage" data-state="idle">
+      <div class="orb-wrap">
+        <div class="orb-ring"></div>
+        <svg class="countdown-svg" viewBox="0 0 148 148" aria-hidden="true">
+          <circle class="countdown-track" cx="74" cy="74" r="68"></circle>
+          <circle class="countdown-progress" id="countdownCircle" cx="74" cy="74" r="68"></circle>
+        </svg>
+        <div class="orb-core" id="orbCore">
+          <svg class="orb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+            <line x1="12" x2="12" y1="19" y2="22"></line>
+          </svg>
+        </div>
+      </div>
+
+      <div class="status-badge" id="statusText">Ready to listen</div>
+      <div class="countdown-text" id="countdownText"></div>
+
+      <div class="actions">
+        <button type="button" class="btn btn-primary" id="listenBtn">Start Listening</button>
+        <button type="button" class="btn btn-secondary" id="replayBtn" disabled>Replay Voice</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-title">Output Voice &amp; Gender</div>
+      <div class="voice-controls">
+        <div class="gender-pills" role="group" aria-label="Output voice gender">
+          <button type="button" class="pill-btn active" data-gender="female" id="femalePill">Female</button>
+          <button type="button" class="pill-btn" data-gender="male" id="malePill">Male</button>
+        </div>
+        <select id="voiceSelect" class="voice-select" aria-label="Select neural voice">
+          <option value="en-IN-NeerjaNeural" data-gender="female" data-accent="Indian English" data-lang="en-IN">Female (Indian English) — en-IN-NeerjaNeural</option>
+          <option value="en-IN-PrabhatNeural" data-gender="male" data-accent="Indian English" data-lang="en-IN">Male (Indian English) — en-IN-PrabhatNeural</option>
+          <option value="hi-IN-SwaraNeural" data-gender="female" data-accent="Hindi" data-lang="hi-IN">Female (Hindi) — hi-IN-SwaraNeural</option>
+          <option value="hi-IN-MadhurNeural" data-gender="male" data-accent="Hindi" data-lang="hi-IN">Male (Hindi) — hi-IN-MadhurNeural</option>
+          <option value="en-US-JennyNeural" data-gender="female" data-accent="US English" data-lang="en-US">Female (US English) — en-US-JennyNeural</option>
+          <option value="en-US-GuyNeural" data-gender="male" data-accent="US English" data-lang="en-US">Male (US English) — en-US-GuyNeural</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-title">Transcription &amp; Playback</div>
+      <div class="transcript-box">
+        <p class="transcript-text transcript-placeholder" id="transcriptDisplay">
+          Speak into your microphone or enter a phrase below to test.
+        </p>
+      </div>
+
+      <form class="manual-form" id="manualForm">
+        <input
+          type="text"
+          id="manualInput"
+          class="manual-input"
+          placeholder="Type a phrase to test 5s countdown & neural TTS..."
+          autocomplete="off"
+        />
+        <button type="submit" class="btn btn-secondary" id="manualSubmitBtn">Repeat Phrase</button>
+      </form>
+
+      <div class="audio-row" id="audioRow">
+        <audio id="audioPlayer" controls></audio>
+      </div>
+
+      <div class="error-banner" id="errorBanner" role="alert"></div>
+    </section>
+  </main>
+
+  <script>
+    const VOICES = [
+      { id: "en-IN-NeerjaNeural", gender: "female", accent: "Indian English", lang: "en-IN" },
+      { id: "en-IN-PrabhatNeural", gender: "male", accent: "Indian English", lang: "en-IN" },
+      { id: "hi-IN-SwaraNeural", gender: "female", accent: "Hindi", lang: "hi-IN" },
+      { id: "hi-IN-MadhurNeural", gender: "male", accent: "Hindi", lang: "hi-IN" },
+      { id: "en-US-JennyNeural", gender: "female", accent: "US English", lang: "en-US" },
+      { id: "en-US-GuyNeural", gender: "male", accent: "US English", lang: "en-US" },
+    ];
+
+    const COUNTDOWN_SECONDS = 5;
+    const CIRCLE_CIRCUMFERENCE = 2 * Math.PI * 68;
+
+    const stageEl = document.getElementById("stage");
+    const orbCoreEl = document.getElementById("orbCore");
+    const statusTextEl = document.getElementById("statusText");
+    const countdownTextEl = document.getElementById("countdownText");
+    const countdownCircleEl = document.getElementById("countdownCircle");
+    const listenBtn = document.getElementById("listenBtn");
+    const replayBtn = document.getElementById("replayBtn");
+    const autoLoopToggle = document.getElementById("autoLoopToggle");
+    const voiceSelect = document.getElementById("voiceSelect");
+    const femalePill = document.getElementById("femalePill");
+    const malePill = document.getElementById("malePill");
+    const transcriptDisplay = document.getElementById("transcriptDisplay");
+    const manualForm = document.getElementById("manualForm");
+    const manualInput = document.getElementById("manualInput");
+    const audioRow = document.getElementById("audioRow");
+    const audioPlayer = document.getElementById("audioPlayer");
+    const errorBanner = document.getElementById("errorBanner");
+
+    let currentState = "idle"; // idle | listening | waiting | speaking
+    let lastTranscript = "";
+    let countdownTimerId = null;
+    let activeBlobUrl = null;
+    let sessionToken = 0;
+
+    // Speech recognition / audio recording state
+    const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let mediaStream = null;
+    let audioCtx = null;
+    let analyserNode = null;
+    let meterRafId = null;
+    let scriptProcessor = null;
+    let recordedSamples = [];
+    let isRecordingWavFallback = false;
+
+    function showError(message) {
+      if (!message) {
+        errorBanner.textContent = "";
+        errorBanner.classList.remove("visible");
+        return;
+      }
+      errorBanner.textContent = message;
+      errorBanner.classList.add("visible");
+    }
+
+    function setState(state, statusLabel) {
+      currentState = state;
+      stageEl.setAttribute("data-state", state);
+      statusTextEl.textContent = statusLabel;
+
+      const isActive = state !== "idle";
+      listenBtn.textContent = isActive ? "Stop" : "Start Listening";
+      listenBtn.classList.toggle("stop-mode", isActive);
+    }
+
+    function getSelectedVoiceMeta() {
+      return VOICES.find((v) => v.id === voiceSelect.value) || VOICES[0];
+    }
+
+    function syncGenderPills() {
+      const meta = getSelectedVoiceMeta();
+      femalePill.classList.toggle("active", meta.gender === "female");
+      malePill.classList.toggle("active", meta.gender === "male");
+    }
+
+    function selectGender(targetGender) {
+      const currentMeta = getSelectedVoiceMeta();
+      const match = VOICES.find(
+        (v) => v.accent === currentMeta.accent && v.gender === targetGender
+      );
+      if (match) {
+        voiceSelect.value = match.id;
+        syncGenderPills();
+      }
+    }
+
+    femalePill.addEventListener("click", () => selectGender("female"));
+    malePill.addEventListener("click", () => selectGender("male"));
+    voiceSelect.addEventListener("change", syncGenderPills);
+
+    function setTranscript(text) {
+      lastTranscript = text;
+      transcriptDisplay.classList.remove("transcript-placeholder");
+      transcriptDisplay.textContent = `You said: ${text}`;
+      replayBtn.disabled = !text;
+    }
+
+    function stopMicVisualizer() {
+      if (meterRafId) {
+        cancelAnimationFrame(meterRafId);
+        meterRafId = null;
+      }
+      orbCoreEl.style.transform = "";
+      if (scriptProcessor) {
+        scriptProcessor.disconnect();
+        scriptProcessor = null;
+      }
+      if (audioCtx) {
+        audioCtx.close().catch(() => {});
+        audioCtx = null;
+      }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((track) => track.stop());
+        mediaStream = null;
+      }
+    }
+
+    async function startMicVisualizer(captureWav) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return false;
+      }
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const source = audioCtx.createMediaStreamSource(mediaStream);
+        analyserNode = audioCtx.createAnalyser();
+        analyserNode.fftSize = 256;
+        source.connect(analyserNode);
+
+        if (captureWav) {
+          recordedSamples = [];
+          scriptProcessor = audioCtx.createScriptProcessor(4096, 1, 1);
+          scriptProcessor.onaudioprocess = (event) => {
+            if (!isRecordingWavFallback) return;
+            const channel = event.inputBuffer.getChannelData(0);
+            recordedSamples.push(new Float32Array(channel));
+          };
+          source.connect(scriptProcessor);
+          scriptProcessor.connect(audioCtx.destination);
+        }
+
+        const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
+        const animateMeter = () => {
+          if (currentState !== "listening" || !analyserNode) return;
+          analyserNode.getByteFrequencyData(dataArray);
+          let sum = 0;
+          for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+          const avg = sum / dataArray.length;
+          const scale = 1 + Math.min(avg / 140, 0.22);
+          orbCoreEl.style.transform = `scale(${scale.toFixed(3)})`;
+          meterRafId = requestAnimationFrame(animateMeter);
+        };
+        animateMeter();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function encodeWav(samplesList, sampleRate) {
+      let totalLength = 0;
+      for (const arr of samplesList) totalLength += arr.length;
+      const merged = new Float32Array(totalLength);
+      let offset = 0;
+      for (const arr of samplesList) {
+        merged.set(arr, offset);
+        offset += arr.length;
+      }
+
+      const buffer = new ArrayBuffer(44 + merged.length * 2);
+      const view = new DataView(buffer);
+      const writeString = (pos, str) => {
+        for (let i = 0; i < str.length; i++) {
+          view.setUint8(pos + i, str.charCodeAt(i));
+        }
+      };
+
+      writeString(0, "RIFF");
+      view.setUint32(4, 36 + merged.length * 2, true);
+      writeString(8, "WAVE");
+      writeString(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeString(36, "data");
+      view.setUint32(40, merged.length * 2, true);
+
+      let index = 44;
+      for (let i = 0; i < merged.length; i++) {
+        const clamped = Math.max(-1, Math.min(1, merged[i]));
+        view.setInt16(index, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+        index += 2;
+      }
+      return new Blob([buffer], { type: "audio/wav" });
+    }
+
+    async function transcribeWavFallback() {
+      if (!recordedSamples.length || !audioCtx) {
+        setState("idle", "Ready to listen");
+        return;
+      }
+      const sampleRate = audioCtx.sampleRate;
+      const wavBlob = encodeWav(recordedSamples, sampleRate);
+      stopMicVisualizer();
+      setState("waiting", "Transcribing audio...");
+
+      const formData = new FormData();
+      formData.append("file", wavBlob, "recording.wav");
+      formData.append("language", getSelectedVoiceMeta().lang);
+
+      try {
+        const res = await fetch("/transcribe", { method: "POST", body: formData });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || "Transcription failed");
+        }
+        const data = await res.json();
+        if (data.text && data.text.trim()) {
+          handleCapturedTranscript(data.text.trim());
+        } else {
+          showError("Could not recognize speech. Please try again or type a phrase below.");
+          setState("idle", "Ready to listen");
+        }
+      } catch (err) {
+        showError(err.message || "Transcription error.");
+        setState("idle", "Ready to listen");
+      }
+    }
+
+    function clearTimersAndAudio() {
+      if (countdownTimerId) {
+        clearInterval(countdownTimerId);
+        countdownTimerId = null;
+      }
+      countdownTextEl.textContent = "";
+      countdownCircleEl.style.strokeDashoffset = "0";
+      audioPlayer.pause();
+      audioPlayer.currentTime = 0;
+    }
+
+    function stopEverything() {
+      sessionToken += 1;
+      clearTimersAndAudio();
+
+      if (recognition) {
+        try {
+          recognition.onresult = null;
+          recognition.onerror = null;
+          recognition.onend = null;
+          recognition.stop();
+        } catch {
+          // Ignore stop errors if already ended
+        }
+        recognition = null;
+      }
+
+      if (isRecordingWavFallback) {
+        isRecordingWavFallback = false;
+      }
+      stopMicVisualizer();
+      setState("idle", "Ready to listen");
+    }
+
+    async function startListening() {
+      showError("");
+      stopEverything();
+      const myToken = ++sessionToken;
+      setState("listening", "Listening...");
+
+      if (SpeechRecognitionAPI) {
+        startMicVisualizer(false);
+        recognition = new SpeechRecognitionAPI();
+        recognition.lang = getSelectedVoiceMeta().lang;
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 1;
+        recognition.continuous = false;
+
+        let finalTranscript = "";
+
+        recognition.onresult = (event) => {
+          if (myToken !== sessionToken) return;
+          let interim = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const chunk = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+              finalTranscript += chunk + " ";
+            } else {
+              interim += chunk;
+            }
+          }
+          const combined = (finalTranscript + interim).trim();
+          if (combined) {
+            setTranscript(combined);
+          }
+        };
+
+        recognition.onerror = (event) => {
+          if (myToken !== sessionToken) return;
+          stopMicVisualizer();
+          recognition = null;
+          const msgMap = {
+            "not-allowed": "Microphone permission denied. Allow mic access or type a phrase below.",
+            "no-speech": "No speech detected. Try speaking again or type a phrase below.",
+            "audio-capture": "No microphone found. Connect a mic or type a phrase below.",
+            "network": "Browser speech service unavailable. Type a phrase below to test.",
+          };
+          showError(msgMap[event.error] || `Speech recognition error: ${event.error}`);
+          setState("idle", "Ready to listen");
+        };
+
+        recognition.onend = () => {
+          if (myToken !== sessionToken) return;
+          stopMicVisualizer();
+          recognition = null;
+          const cleaned = finalTranscript.trim();
+          if (cleaned) {
+            handleCapturedTranscript(cleaned);
+          } else if (currentState === "listening") {
+            setState("idle", "Ready to listen");
+          }
+        };
+
+        try {
+          recognition.start();
+        } catch (err) {
+          stopMicVisualizer();
+          showError("Could not start speech recognition. Type a phrase below to test.");
+          setState("idle", "Ready to listen");
+        }
+        return;
+      }
+
+      // Fallback: record WAV via Web Audio API and send to /transcribe on Stop
+      const micReady = await startMicVisualizer(true);
+      if (!micReady) {
+        showError("Microphone access unavailable in this browser. Use the text box below.");
+        setState("idle", "Ready to listen");
+        return;
+      }
+      isRecordingWavFallback = true;
+      statusTextEl.textContent = "Listening... (click Stop when finished)";
+    }
+
+    function formatCountdownString(remaining) {
+      const parts = [];
+      for (let s = remaining; s >= 1; s--) {
+        parts.push(`${s}s...`);
+      }
+      return parts.join(" ");
+    }
+
+    function handleCapturedTranscript(text) {
+      const myToken = ++sessionToken;
+      clearTimersAndAudio();
+      setTranscript(text);
+
+      let remaining = COUNTDOWN_SECONDS;
+      setState("waiting", "Waiting 5 seconds...");
+      countdownTextEl.textContent = formatCountdownString(remaining);
+      countdownCircleEl.style.strokeDasharray = String(CIRCLE_CIRCUMFERENCE);
+      countdownCircleEl.style.strokeDashoffset = "0";
+
+      countdownTimerId = setInterval(() => {
+        if (myToken !== sessionToken) {
+          clearInterval(countdownTimerId);
+          countdownTimerId = null;
+          return;
+        }
+        remaining -= 1;
+        const progress = (COUNTDOWN_SECONDS - remaining) / COUNTDOWN_SECONDS;
+        countdownCircleEl.style.strokeDashoffset = String(CIRCLE_CIRCUMFERENCE * progress);
+
+        if (remaining > 0) {
+          countdownTextEl.textContent = formatCountdownString(remaining);
+        } else {
+          clearInterval(countdownTimerId);
+          countdownTimerId = null;
+          countdownTextEl.textContent = "0s";
+          synthesizeAndPlay(text, myToken);
+        }
+      }, 1000);
+    }
+
+    async function synthesizeAndPlay(text, myToken) {
+      if (myToken !== sessionToken) return;
+      const selectedVoice = voiceSelect.value;
+      setState("speaking", "Synthesizing & Speaking...");
+      countdownTextEl.textContent = "";
+
+      try {
+        const response = await fetch("/synthesize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, voice: selectedVoice }),
+        });
+
+        if (myToken !== sessionToken) return;
+
+        if (!response.ok) {
+          const err = await response.json().catch(() => ({}));
+          throw new Error(err.detail || `TTS request failed (${response.status})`);
+        }
+
+        const audioBlob = await response.blob();
+        if (myToken !== sessionToken) return;
+
+        if (activeBlobUrl) {
+          URL.revokeObjectURL(activeBlobUrl);
+        }
+        activeBlobUrl = URL.createObjectURL(audioBlob);
+        audioPlayer.src = activeBlobUrl;
+        audioRow.classList.add("visible");
+        setState("speaking", "Speaking...");
+
+        audioPlayer.onended = () => {
+          if (myToken !== sessionToken) return;
+          if (autoLoopToggle.checked) {
+            startListening();
+          } else {
+            setState("idle", "Ready to listen");
+          }
+        };
+
+        audioPlayer.onerror = () => {
+          if (myToken !== sessionToken) return;
+          showError("Audio playback failed.");
+          setState("idle", "Ready to listen");
+        };
+
+        await audioPlayer.play().catch(() => {
+          // If autoplay is blocked by browser policy, leave player visible and idle
+          setState("idle", "Click play on the audio player to listen");
+        });
+      } catch (err) {
+        if (myToken !== sessionToken) return;
+        showError(err.message || "Failed to synthesize speech.");
+        setState("idle", "Ready to listen");
+      }
+    }
+
+    listenBtn.addEventListener("click", () => {
+      if (currentState === "listening" && isRecordingWavFallback) {
+        isRecordingWavFallback = false;
+        transcribeWavFallback();
+        return;
+      }
+      if (currentState !== "idle") {
+        stopEverything();
+      } else {
+        startListening();
+      }
+    });
+
+    replayBtn.addEventListener("click", () => {
+      if (!lastTranscript) return;
+      showError("");
+      const myToken = ++sessionToken;
+      clearTimersAndAudio();
+      synthesizeAndPlay(lastTranscript, myToken);
+    });
+
+    manualForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const phrase = manualInput.value.trim();
+      if (!phrase) return;
+      showError("");
+      stopEverything();
+      handleCapturedTranscript(phrase);
+    });
+
+    syncGenderPills();
+  </script>
+</body>
+</html>
